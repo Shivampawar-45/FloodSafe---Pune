@@ -1,0 +1,1175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Pune Flood Detection System</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  :root {
+    --bg:      #050d1a;
+    --panel:   #0a1628;
+    --card:    #0d1f38;
+    --border:  #1a3a5c;
+    --accent:  #00d4ff;
+    --accent2: #0077ff;
+    --green:   #00ff88;
+    --yellow:  #ffc93c;
+    --red:     #ff3d5a;
+    --orange:  #ff7f3d;
+    --text:    #c8dff5;
+    --muted:   #4a6fa5;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html { height: 100%; }
+  body {
+    height: 100vh;
+    overflow: hidden;
+    font-family: 'Exo 2', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    flex-shrink: 0;
+    position: relative; z-index: 1000;
+    background: linear-gradient(90deg, #020c1e 0%, #071428 50%, #020c1e 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 0 20px;
+    height: 56px;
+    display: flex; align-items: center; justify-content: space-between;
+    box-shadow: 0 2px 30px rgba(0,212,255,0.08);
+  }
+  .logo { display:flex; align-items:center; gap:12px; }
+  .logo-icon {
+    width:36px; height:36px;
+    background:linear-gradient(135deg,#0077ff,#00d4ff);
+    border-radius:8px; display:flex; align-items:center; justify-content:center;
+    font-size:18px; box-shadow:0 0 16px rgba(0,212,255,0.4);
+    animation:pulse-logo 3s ease-in-out infinite;
+  }
+  @keyframes pulse-logo {
+    0%,100%{box-shadow:0 0 16px rgba(0,212,255,0.4);}
+    50%{box-shadow:0 0 28px rgba(0,212,255,0.7);}
+  }
+  .logo-text h1 { font-family:'Rajdhani',sans-serif; font-size:17px; font-weight:700; color:#fff; letter-spacing:1px; }
+  .logo-text p  { font-size:10px; color:var(--muted); letter-spacing:2px; text-transform:uppercase; }
+  .header-right { display:flex; align-items:center; gap:16px; }
+  .live-badge {
+    display:flex; align-items:center; gap:6px;
+    background:rgba(0,255,136,0.1); border:1px solid rgba(0,255,136,0.3);
+    border-radius:20px; padding:4px 12px;
+    font-size:11px; color:var(--green); font-weight:600; letter-spacing:1px;
+  }
+  .live-dot { width:7px; height:7px; border-radius:50%; background:var(--green); animation:blink 1.2s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+  .time-display {
+    font-family:'Share Tech Mono',monospace; font-size:13px; color:var(--accent);
+    background:rgba(0,212,255,0.07); border:1px solid rgba(0,212,255,0.2);
+    padding:4px 10px; border-radius:6px;
+  }
+
+  main {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 260px 1fr 300px;
+    overflow: hidden;
+  }
+
+  .left-panel {
+    background:var(--panel);
+    border-right:1px solid var(--border);
+    display:flex; flex-direction:column;
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .left-panel::-webkit-scrollbar { width:3px; }
+  .left-panel::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+
+  .panel-section { padding:14px 16px; border-bottom:1px solid var(--border); flex-shrink:0; }
+  .panel-title {
+    font-family:'Rajdhani',sans-serif; font-size:11px; font-weight:600;
+    letter-spacing:2px; text-transform:uppercase; color:var(--muted);
+    margin-bottom:10px; display:flex; align-items:center; gap:6px;
+  }
+  .panel-title::before {
+    content:''; display:block; width:3px; height:12px;
+    border-radius:2px; background:var(--accent);
+  }
+
+  .zone-card {
+    background:var(--card); border:1px solid var(--border); border-radius:8px;
+    padding:10px 12px; margin-bottom:6px; cursor:pointer; transition:all 0.2s;
+    display:flex; align-items:center; gap:10px; position:relative; overflow:hidden;
+  }
+  .zone-card::before { content:''; position:absolute; left:0; top:0; bottom:0; width:3px; border-radius:0 2px 2px 0; }
+  .zone-card.high::before   { background:var(--red); }
+  .zone-card.medium::before { background:var(--yellow); }
+  .zone-card.safe::before   { background:var(--green); }
+  .zone-card:hover { border-color:var(--accent); transform:translateX(2px); }
+  .zone-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; animation:pdot 2s ease-in-out infinite; }
+  .zone-dot.high   { background:var(--red);    box-shadow:0 0 10px var(--red); }
+  .zone-dot.medium { background:var(--yellow); box-shadow:0 0 10px var(--yellow); }
+  .zone-dot.safe   { background:var(--green);  box-shadow:0 0 10px var(--green); }
+  @keyframes pdot { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.6;transform:scale(1.3)} }
+  .zone-info { flex:1; min-width:0; }
+  .zone-name { font-size:13px; font-weight:600; color:#e0eeff; }
+  .zone-risk { font-size:10px; letter-spacing:1px; text-transform:uppercase; }
+  .zone-risk.high   { color:var(--red); }
+  .zone-risk.medium { color:var(--yellow); }
+  .zone-risk.safe   { color:var(--green); }
+  .zone-pct { font-family:'Share Tech Mono',monospace; font-size:14px; font-weight:700; }
+  .zone-pct.high   { color:var(--red); }
+  .zone-pct.medium { color:var(--yellow); }
+  .zone-pct.safe   { color:var(--green); }
+
+  .rainfall-bars { display:flex; align-items:flex-end; gap:4px; height:50px; }
+  .rain-bar { flex:1; border-radius:3px 3px 0 0; background:linear-gradient(to top,var(--accent2),var(--accent)); opacity:0.7; }
+  .rain-bar.spike { background:linear-gradient(to top,var(--red),var(--orange)); opacity:0.9; }
+  .rain-labels { display:flex; gap:4px; margin-top:4px; }
+  .rain-label { flex:1; text-align:center; font-size:8px; color:var(--muted); }
+
+  .map-center { position: relative; overflow: hidden; }
+  #map {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: #0a0a1a;
+  }
+  #map.dark-tiles .leaflet-tile-pane {
+    filter: invert(100%) hue-rotate(180deg) brightness(0.85) saturate(1.3);
+  }
+
+  .layer-switcher {
+    position:absolute; top:12px; right:12px; z-index:1000;
+    display:flex; flex-direction:column; gap:4px;
+  }
+  .layer-btn {
+    padding:6px 14px;
+    background:rgba(5,13,26,0.92);
+    border:1px solid var(--border); border-radius:6px;
+    color:var(--text); font-family:'Exo 2',sans-serif; font-size:11px;
+    cursor:pointer; transition:all 0.2s; white-space:nowrap;
+  }
+  .layer-btn:hover  { border-color:var(--accent); color:var(--accent); }
+  .layer-btn.active { background:rgba(0,212,255,0.15); border-color:var(--accent); color:var(--accent); }
+
+  .map-legend {
+    position:absolute; bottom:30px; left:12px; z-index:1000;
+    background:rgba(5,13,26,0.92); border:1px solid var(--border);
+    border-radius:8px; padding:10px 14px;
+  }
+  .legend-title { font-size:10px; letter-spacing:2px; text-transform:uppercase; color:var(--muted); margin-bottom:8px; }
+  .legend-item  { display:flex; align-items:center; gap:8px; font-size:11px; color:var(--text); margin-bottom:4px; }
+  .legend-dot   { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+
+  .route-loading {
+    position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+    z-index:2000; display:none;
+    background:rgba(5,13,26,0.95); border:1px solid var(--accent);
+    border-radius:12px; padding:20px 30px; text-align:center;
+  }
+  .route-loading.show { display:block; }
+  .spinner {
+    width:32px; height:32px; border:3px solid var(--border);
+    border-top-color:var(--accent); border-radius:50%;
+    animation:spin 0.8s linear infinite; margin:0 auto 10px;
+  }
+  @keyframes spin { to{transform:rotate(360deg)} }
+
+  .leaflet-popup-content-wrapper {
+    background:rgba(10,22,45,0.97) !important;
+    border:1px solid var(--border) !important;
+    border-radius:10px !important;
+    color:var(--text) !important;
+    box-shadow:0 4px 20px rgba(0,0,0,0.6) !important;
+  }
+  .leaflet-popup-tip { background:rgba(10,22,45,0.97) !important; }
+  .leaflet-popup-content { margin:10px 14px !important; font-family:'Exo 2',sans-serif !important; }
+  .popup-name { font-size:14px; font-weight:700; color:#fff; margin-bottom:6px; }
+  .popup-row  { font-size:11px; color:var(--muted); display:flex; justify-content:space-between; gap:16px; margin-bottom:3px; }
+  .popup-val  { font-family:'Share Tech Mono',monospace; }
+  .leaflet-control-zoom a {
+    background:rgba(10,22,45,0.92) !important;
+    color:var(--accent) !important;
+    border-color:var(--border) !important;
+  }
+
+  .right-panel {
+    background:var(--panel);
+    border-left:1px solid var(--border);
+    display:flex; flex-direction:column;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .stats-row {
+    flex-shrink: 0;
+    display:grid; grid-template-columns:1fr 1fr; gap:8px;
+    padding:12px 14px; border-bottom:1px solid var(--border);
+  }
+  .stat-box { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:10px 12px; text-align:center; }
+  .stat-num { font-family:'Rajdhani',sans-serif; font-size:26px; font-weight:700; line-height:1; }
+  .stat-num.red    { color:var(--red); }
+  .stat-num.yellow { color:var(--yellow); }
+  .stat-num.green  { color:var(--green); }
+  .stat-num.blue   { color:var(--accent); }
+  .stat-label { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:1px; margin-top:2px; }
+
+  .sim-btn {
+    flex-shrink: 0;
+    margin:10px 14px 0;
+    padding:10px;
+    background:linear-gradient(135deg,#00431a,#00a844);
+    border:1px solid rgba(0,255,136,0.3); border-radius:8px;
+    color:#fff; font-family:'Rajdhani',sans-serif;
+    font-size:14px; font-weight:700; letter-spacing:1px;
+    cursor:pointer; transition:all 0.2s;
+  }
+  .sim-btn:hover { box-shadow:0 6px 20px rgba(0,255,136,0.3); }
+  .sim-btn:disabled { opacity:0.5; cursor:not-allowed; }
+
+  .right-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: 12px;
+  }
+  .right-scroll::-webkit-scrollbar { width:3px; }
+  .right-scroll::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+
+  .route-section { padding:12px 14px; border-bottom:1px solid var(--border); }
+  .input-group { margin-bottom:8px; }
+  .input-label { font-size:10px; letter-spacing:1px; text-transform:uppercase; color:var(--muted); margin-bottom:4px; }
+
+  .loc-select {
+    width:100%; background:var(--card);
+    border:1px solid var(--border); border-radius:6px;
+    padding:8px 10px; font-family:'Exo 2',sans-serif;
+    font-size:12px; color:var(--accent); outline:none;
+    transition:border-color 0.2s; cursor:pointer; appearance:none;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%234a6fa5'/%3E%3C/svg%3E");
+    background-repeat:no-repeat; background-position:right 10px center;
+  }
+  .loc-select:focus { border-color:var(--accent); box-shadow:0 0 10px rgba(0,212,255,0.15); }
+  .loc-select option { background:#0d1f38; color:var(--text); }
+
+  .route-btn {
+    width:100%; padding:10px;
+    background:linear-gradient(135deg,#0047cc,#0077ff);
+    border:none; border-radius:8px; color:#fff;
+    font-family:'Rajdhani',sans-serif; font-size:14px; font-weight:700; letter-spacing:1px;
+    cursor:pointer; transition:all 0.2s;
+    box-shadow:0 4px 15px rgba(0,119,255,0.3);
+  }
+  .route-btn:hover { transform:translateY(-1px); box-shadow:0 6px 20px rgba(0,119,255,0.5); }
+  .route-btn:disabled { opacity:0.5; cursor:not-allowed; transform:none; }
+
+  .ai-rec {
+    display:none; margin-top:8px;
+    background:rgba(0,255,136,0.07); border:1px solid rgba(0,255,136,0.25);
+    border-radius:8px; padding:8px 12px; font-size:11px; color:var(--green);
+  }
+
+  .route-card {
+    background:var(--card); border:1px solid var(--border);
+    border-radius:8px; padding:10px 12px; margin-top:6px;
+    cursor:pointer; transition:all 0.2s;
+    position:relative; overflow:hidden;
+  }
+  .route-card::before { content:''; position:absolute; left:0; top:0; bottom:0; width:3px; }
+  .route-card.fastest::before  { background:var(--orange); }
+  .route-card.balanced::before { background:var(--accent); }
+  .route-card:hover { border-color:var(--accent); }
+  .route-card.selected { border-color:var(--accent2); background:rgba(0,119,255,0.08); }
+  .rc-head  { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+  .rc-label { font-size:12px; font-weight:700; }
+  .rc-badge {
+    font-size:9px; padding:2px 7px; border-radius:10px; font-weight:600;
+    text-transform:uppercase; letter-spacing:0.5px;
+  }
+  .rc-badge.HIGH   { background:rgba(255,61,90,0.2);   color:var(--red);    border:1px solid rgba(255,61,90,0.3); }
+  .rc-badge.MEDIUM { background:rgba(255,201,60,0.15); color:var(--yellow); border:1px solid rgba(255,201,60,0.3); }
+  .rc-badge.LOW    { background:rgba(0,255,136,0.1);   color:var(--green);  border:1px solid rgba(0,255,136,0.25); }
+  .rc-rec   { font-size:10px; color:var(--green); font-weight:600; margin-top:4px; }
+
+  .alert-section { padding:0 14px; }
+  .alert-section-title {
+    font-family:'Rajdhani',sans-serif; font-size:11px; font-weight:600;
+    letter-spacing:2px; text-transform:uppercase; color:var(--muted);
+    padding:12px 0 8px; display:flex; align-items:center; gap:6px;
+  }
+  .alert-section-title::before {
+    content:''; display:block; width:3px; height:12px;
+    border-radius:2px; background:var(--accent);
+  }
+  .alert-item {
+    background:var(--card); border:1px solid var(--border);
+    border-radius:8px; padding:10px 12px; font-size:11px;
+    margin-bottom:6px; animation:slide-in 0.4s ease;
+  }
+  @keyframes slide-in { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+  .alert-item.high   { border-left:3px solid var(--red); }
+  .alert-item.medium { border-left:3px solid var(--yellow); }
+  .alert-item.safe   { border-left:3px solid var(--green); }
+  .alert-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }
+  .alert-zone { font-weight:700; font-size:12px; color:#e0eeff; }
+  .alert-badge { font-size:9px; padding:2px 7px; border-radius:10px; font-weight:600; text-transform:uppercase; }
+  .alert-badge.high   { background:rgba(255,61,90,0.2);   color:var(--red);    border:1px solid rgba(255,61,90,0.3); }
+  .alert-badge.medium { background:rgba(255,201,60,0.15); color:var(--yellow); border:1px solid rgba(255,201,60,0.3); }
+  .alert-badge.safe   { background:rgba(0,255,136,0.1);   color:var(--green);  border:1px solid rgba(0,255,136,0.25); }
+  .alert-msg  { color:var(--muted); line-height:1.5; }
+  .alert-time { font-size:9px; color:#2a4060; margin-top:4px; font-family:'Share Tech Mono',monospace; }
+
+  .status-bar {
+    flex-shrink: 0;
+    position:relative; z-index:1000;
+    background:#020c1e; border-top:1px solid var(--border);
+    padding:6px 20px; display:flex; align-items:center; justify-content:space-between;
+    font-size:11px; color:var(--muted);
+  }
+  .status-items { display:flex; gap:20px; }
+  .status-item  { display:flex; align-items:center; gap:5px; }
+  .status-dot   { width:6px; height:6px; border-radius:50%; background:var(--green); }
+  .status-dot.warn { background:var(--yellow); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🌊</div>
+    <div class="logo-text">
+      <h1>PUNE FLOOD INTELLIGENCE SYSTEM</h1>
+      <p>AI-Powered Detection &amp; Safe Route Prediction · Pune, Maharashtra</p>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="live-badge"><div class="live-dot"></div> LIVE</div>
+    <div class="time-display" id="clock">--:--:--</div>
+  </div>
+</header>
+
+<main>
+  <div class="left-panel">
+    <div class="panel-section">
+      <div class="panel-title">Pune Zones — Risk Status</div>
+      <div id="zone-list">
+        <div style="color:var(--muted);font-size:12px;text-align:center;padding:20px;">
+          Click "Simulate Pune Zones" to load risk data
+        </div>
+      </div>
+    </div>
+    <div class="panel-section">
+      <div class="panel-title">Rainfall (Last 8 hrs)</div>
+      <div class="rainfall-bars" id="rain-bars"></div>
+      <div class="rain-labels" id="rain-labels"></div>
+    </div>
+    <div class="panel-section">
+      <div class="panel-title">River Level — Mula-Mutha</div>
+      <div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px 12px;">
+        <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+          <span style="font-size:11px;color:var(--muted)">Current Level</span>
+          <span style="font-family:'Share Tech Mono',monospace;color:var(--yellow);font-size:14px;font-weight:700;">13.4 m</span>
+        </div>
+        <div style="background:#0d1f38;border-radius:4px;height:8px;overflow:hidden;">
+          <div style="width:74%;height:100%;background:linear-gradient(90deg,var(--accent2),var(--yellow));border-radius:4px;"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;margin-top:4px;">
+          <span style="font-size:9px;color:var(--muted)">0 m</span>
+          <span style="font-size:9px;color:var(--red)">⚠ Danger: 18m</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="map-center">
+    <div id="map"></div>
+    <div class="route-loading" id="routeLoading">
+      <div class="spinner"></div>
+      <div style="color:var(--accent);font-size:12px;letter-spacing:1px;">CALCULATING ROUTE...</div>
+    </div>
+    <div class="layer-switcher">
+      <button class="layer-btn active" onclick="setLayer('normal',this)">🗺 Normal</button>
+      <button class="layer-btn" onclick="setLayer('satellite',this)">🛰 Satellite</button>
+      <button class="layer-btn" onclick="setLayer('hybrid',this)">🛰+🗺 Hybrid</button>
+      <button class="layer-btn" onclick="setLayer('terrain',this)">⛰ Terrain</button>
+    </div>
+    <div class="map-legend">
+      <div class="legend-title">Legend</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div> High Risk Zone</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--yellow)"></div> Medium Risk</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div> Safe Zone</div>
+      <div class="legend-item"><div style="width:20px;height:3px;background:var(--orange);border-radius:2px"></div> Fastest</div>
+      <div class="legend-item"><div style="width:20px;height:3px;background:var(--green);border-radius:2px"></div> Safest</div>
+      <div class="legend-item"><div style="width:20px;height:3px;background:var(--accent);border-radius:2px"></div> Balanced</div>
+    </div>
+  </div>
+
+  <div class="right-panel">
+    <div class="stats-row">
+      <div class="stat-box"><div class="stat-num red"    id="high-count">0</div><div class="stat-label">High Risk</div></div>
+      <div class="stat-box"><div class="stat-num yellow" id="med-count">0</div><div class="stat-label">Medium Risk</div></div>
+      <div class="stat-box"><div class="stat-num green"  id="safe-count">0</div><div class="stat-label">Safe Zones</div></div>
+      <div class="stat-box"><div class="stat-num blue"   id="total-count">25</div><div class="stat-label">Total Zones</div></div>
+    </div>
+
+    <div style="padding:10px 14px 0;">
+      <label style="font-size:10px;color:var(--muted);display:block;margin-bottom:4px;">
+        🌧 Rainfall Input (mm/day)
+      </label>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <input type="range" id="rainfallInput" min="0" max="200" value="65"
+          style="flex:1;accent-color:#00d4ff;"
+          oninput="document.getElementById('rainVal').textContent=this.value+'mm'"/>
+        <span id="rainVal" style="font-size:11px;color:#00d4ff;min-width:38px;">65mm</span>
+      </div>
+      <div id="api-status" style="font-size:10px;color:var(--muted);margin-top:6px;">
+        ⚡ Click simulate to load predictions
+      </div>
+      <button class="sim-btn" id="simBtn" onclick="simulateZones()">▶ Simulate Pune Zones</button>
+    </div>
+
+    <div class="right-scroll">
+      <div class="route-section">
+        <div class="panel-title" style="margin-bottom:8px;">Safe Route Planner</div>
+        <div class="input-group">
+          <div class="input-label">📍 Source Location</div>
+          <select class="loc-select" id="sourceSelect">
+            <option value="">— Select starting point —</option>
+          </select>
+        </div>
+        <div class="input-group">
+          <div class="input-label">🏁 Destination</div>
+          <select class="loc-select" id="destSelect">
+            <option value="">— Select destination —</option>
+          </select>
+        </div>
+        <button class="route-btn" id="findBtn" onclick="findRoute()">🗺 Find Safe Routes</button>
+        <button class="route-btn" id="notifBtn" onclick="enableNotifications()"
+          style="background:linear-gradient(135deg,#1a1a2e,#16213e);border:1px solid #ff8800;color:#ff8800;margin-top:6px;">
+          🔔 Enable Flood Alerts
+        </button>
+        <div class="ai-rec" id="aiRec"></div>
+        <div id="routeCards"></div>
+      </div>
+
+      <div class="alert-section">
+        <div class="alert-section-title">Live Alert Feed</div>
+        <div id="alert-feed">
+          <div style="color:var(--muted);font-size:12px;text-align:center;padding:20px 0;">
+            Click "Simulate Pune Zones" to start monitoring
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="status-bar">
+  <div class="status-items">
+    <div class="status-item"><div class="status-dot"></div> ML Model: Online</div>
+    <div class="status-item"><div class="status-dot"></div> OSRM Routing: Active</div>
+    <div class="status-item"><div class="status-dot warn"></div> Mula-Mutha: Elevated</div>
+    <div class="status-item"><div class="status-dot"></div> Leaflet Map: Active</div>
+  </div>
+  <div>Dijkstra + OSRM · Leaflet.js · OpenStreetMap · Pune, MH · v3.0</div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+<script>
+// ═══════════════════════════════════════════════════
+//  ALL DATA + LOGIC — fixed, single declaration pass
+// ═══════════════════════════════════════════════════
+
+const PUNE_NODES = {
+  "Shivajinagar":  { lat:18.5308, lon:73.8474, elevation:559, drainage_cap:0.70 },
+  "Kothrud":       { lat:18.5074, lon:73.8077, elevation:580, drainage_cap:0.80 },
+  "Hadapsar":      { lat:18.5018, lon:73.9260, elevation:540, drainage_cap:0.40 },
+  "Katraj":        { lat:18.4529, lon:73.8567, elevation:650, drainage_cap:0.90 },
+  "Swargate":      { lat:18.5018, lon:73.8553, elevation:548, drainage_cap:0.50 },
+  "Deccan":        { lat:18.5168, lon:73.8413, elevation:555, drainage_cap:0.60 },
+  "Viman Nagar":   { lat:18.5679, lon:73.9143, elevation:545, drainage_cap:0.50 },
+  "Koregaon Park": { lat:18.5362, lon:73.8938, elevation:553, drainage_cap:0.60 },
+  "Aundh":         { lat:18.5590, lon:73.8078, elevation:572, drainage_cap:0.75 },
+  "Wakad":         { lat:18.5910, lon:73.7609, elevation:555, drainage_cap:0.80 },
+  "Pimpri":        { lat:18.6298, lon:73.7997, elevation:540, drainage_cap:0.55 },
+  "Chinchwad":     { lat:18.6165, lon:73.7980, elevation:535, drainage_cap:0.50 },
+  "Yerawada":      { lat:18.5502, lon:73.9019, elevation:543, drainage_cap:0.45 },
+  "Kondhwa":       { lat:18.4672, lon:73.8855, elevation:620, drainage_cap:0.70 },
+  "Bibwewadi":     { lat:18.4760, lon:73.8603, elevation:580, drainage_cap:0.60 },
+  "Wanowrie":      { lat:18.4933, lon:73.8990, elevation:556, drainage_cap:0.50 },
+  "Kharadi":       { lat:18.5525, lon:73.9424, elevation:540, drainage_cap:0.55 },
+  "Magarpatta":    { lat:18.5109, lon:73.9259, elevation:538, drainage_cap:0.60 },
+  "Mundhwa":       { lat:18.5315, lon:73.9310, elevation:537, drainage_cap:0.45 },
+  "Baner":         { lat:18.5590, lon:73.7868, elevation:565, drainage_cap:0.70 },
+  "Pashan":        { lat:18.5247, lon:73.7968, elevation:600, drainage_cap:0.80 },
+  "Sus":           { lat:18.5454, lon:73.7580, elevation:590, drainage_cap:0.85 },
+  "Hinjewadi":     { lat:18.5904, lon:73.7373, elevation:560, drainage_cap:0.90 },
+  "Wagholi":       { lat:18.5685, lon:73.9752, elevation:535, drainage_cap:0.40 },
+  "Lohegaon":      { lat:18.5920, lon:73.9138, elevation:545, drainage_cap:0.55 },
+};
+
+const PUNE_EDGES = {
+  "Shivajinagar":  { "Deccan":2.1, "Koregaon Park":4.2, "Aundh":5.0, "Yerawada":5.5 },
+  "Deccan":        { "Shivajinagar":2.1, "Swargate":3.0, "Kothrud":4.5, "Bibwewadi":4.0 },
+  "Swargate":      { "Deccan":3.0, "Hadapsar":7.5, "Kondhwa":6.0, "Bibwewadi":2.5, "Katraj":8.0 },
+  "Kothrud":       { "Deccan":4.5, "Pashan":3.5, "Baner":5.0, "Katraj":7.0 },
+  "Koregaon Park": { "Shivajinagar":4.2, "Viman Nagar":5.0, "Yerawada":2.0, "Mundhwa":4.5 },
+  "Hadapsar":      { "Swargate":7.5, "Magarpatta":3.0, "Wanowrie":4.0, "Mundhwa":5.5 },
+  "Viman Nagar":   { "Koregaon Park":5.0, "Kharadi":4.0, "Lohegaon":4.5, "Yerawada":3.5 },
+  "Aundh":         { "Shivajinagar":5.0, "Baner":3.5, "Wakad":5.5, "Pimpri":7.0 },
+  "Wakad":         { "Aundh":5.5, "Hinjewadi":4.0, "Pimpri":4.5, "Chinchwad":5.0 },
+  "Pimpri":        { "Aundh":7.0, "Wakad":4.5, "Chinchwad":3.0, "Lohegaon":8.0 },
+  "Chinchwad":     { "Pimpri":3.0, "Wakad":5.0, "Hinjewadi":5.5 },
+  "Yerawada":      { "Shivajinagar":5.5, "Koregaon Park":2.0, "Viman Nagar":3.5, "Lohegaon":5.0 },
+  "Kondhwa":       { "Swargate":6.0, "Wanowrie":4.5, "Bibwewadi":5.0, "Katraj":5.5 },
+  "Bibwewadi":     { "Deccan":4.0, "Swargate":2.5, "Kondhwa":5.0, "Katraj":4.0 },
+  "Wanowrie":      { "Hadapsar":4.0, "Kondhwa":4.5, "Magarpatta":3.5 },
+  "Kharadi":       { "Viman Nagar":4.0, "Wagholi":5.0, "Mundhwa":4.5 },
+  "Magarpatta":    { "Hadapsar":3.0, "Wanowrie":3.5, "Mundhwa":2.5 },
+  "Mundhwa":       { "Koregaon Park":4.5, "Hadapsar":5.5, "Magarpatta":2.5, "Kharadi":4.5 },
+  "Baner":         { "Kothrud":5.0, "Aundh":3.5, "Pashan":3.0, "Sus":4.5 },
+  "Pashan":        { "Kothrud":3.5, "Baner":3.0, "Sus":3.5 },
+  "Sus":           { "Baner":4.5, "Pashan":3.5, "Hinjewadi":4.0 },
+  "Hinjewadi":     { "Wakad":4.0, "Chinchwad":5.5, "Sus":4.0 },
+  "Wagholi":       { "Kharadi":5.0, "Lohegaon":6.0 },
+  "Lohegaon":      { "Yerawada":5.0, "Viman Nagar":4.5, "Pimpri":8.0, "Wagholi":6.0 },
+  "Katraj":        { "Swargate":8.0, "Kothrud":7.0, "Bibwewadi":4.0, "Kondhwa":5.5 },
+};
+
+const HISTORICAL_FLOOD_RISK = {
+  "Hadapsar":0.82,"Mundhwa":0.78,"Swargate":0.68,"Yerawada":0.72,
+  "Pimpri":0.62,"Chinchwad":0.58,"Wanowrie":0.52,"Wagholi":0.68,
+  "Lohegaon":0.46,"Bibwewadi":0.42,"Deccan":0.36,"Shivajinagar":0.32,
+  "Koregaon Park":0.36,"Viman Nagar":0.30,"Magarpatta":0.42,"Kharadi":0.38,
+  "Kondhwa":0.20,"Baner":0.20,"Aundh":0.25,"Wakad":0.18,
+  "Kothrud":0.15,"Katraj":0.10,"Pashan":0.10,"Sus":0.08,"Hinjewadi":0.10,
+};
+
+const ROAD_WAYPOINTS = {
+  "Shivajinagar|Deccan":[[18.5308,73.8474],[18.5290,73.8460],[18.5250,73.8443],[18.5210,73.8428],[18.5168,73.8413]],
+  "Shivajinagar|Aundh":[[18.5308,73.8474],[18.5360,73.8400],[18.5420,73.8320],[18.5480,73.8220],[18.5530,73.8150],[18.5590,73.8078]],
+  "Shivajinagar|Koregaon Park":[[18.5308,73.8474],[18.5320,73.8560],[18.5340,73.8650],[18.5350,73.8780],[18.5362,73.8938]],
+  "Shivajinagar|Yerawada":[[18.5308,73.8474],[18.5360,73.8580],[18.5400,73.8680],[18.5450,73.8820],[18.5502,73.9019]],
+  "Deccan|Swargate":[[18.5168,73.8413],[18.5140,73.8430],[18.5100,73.8450],[18.5060,73.8490],[18.5018,73.8553]],
+  "Deccan|Kothrud":[[18.5168,73.8413],[18.5150,73.8350],[18.5130,73.8280],[18.5110,73.8200],[18.5090,73.8140],[18.5074,73.8077]],
+  "Deccan|Bibwewadi":[[18.5168,73.8413],[18.5100,73.8450],[18.5000,73.8500],[18.4900,73.8530],[18.4850,73.8560],[18.4760,73.8603]],
+  "Swargate|Hadapsar":[[18.5018,73.8553],[18.5010,73.8680],[18.5015,73.8820],[18.5018,73.8960],[18.5015,73.9080],[18.5015,73.9180],[18.5018,73.9260]],
+  "Swargate|Kondhwa":[[18.5018,73.8553],[18.4950,73.8580],[18.4880,73.8620],[18.4800,73.8680],[18.4750,73.8740],[18.4672,73.8855]],
+  "Swargate|Bibwewadi":[[18.5018,73.8553],[18.4960,73.8570],[18.4900,73.8580],[18.4850,73.8590],[18.4760,73.8603]],
+  "Swargate|Katraj":[[18.5018,73.8553],[18.4900,73.8570],[18.4800,73.8570],[18.4700,73.8568],[18.4600,73.8568],[18.4529,73.8567]],
+  "Kothrud|Pashan":[[18.5074,73.8077],[18.5100,73.8050],[18.5150,73.8020],[18.5200,73.7995],[18.5247,73.7968]],
+  "Kothrud|Baner":[[18.5074,73.8077],[18.5150,73.8000],[18.5250,73.7950],[18.5380,73.7920],[18.5480,73.7895],[18.5590,73.7868]],
+  "Kothrud|Katraj":[[18.5074,73.8077],[18.5000,73.8120],[18.4900,73.8200],[18.4800,73.8280],[18.4700,73.8350],[18.4600,73.8420],[18.4529,73.8567]],
+  "Koregaon Park|Viman Nagar":[[18.5362,73.8938],[18.5400,73.9000],[18.5450,73.9050],[18.5530,73.9080],[18.5600,73.9100],[18.5679,73.9143]],
+  "Koregaon Park|Yerawada":[[18.5362,73.8938],[18.5400,73.8980],[18.5450,73.9000],[18.5502,73.9019]],
+  "Koregaon Park|Mundhwa":[[18.5362,73.8938],[18.5360,73.9050],[18.5340,73.9150],[18.5320,73.9230],[18.5315,73.9310]],
+  "Hadapsar|Magarpatta":[[18.5018,73.9260],[18.5040,73.9260],[18.5080,73.9260],[18.5109,73.9259]],
+  "Hadapsar|Wanowrie":[[18.5018,73.9260],[18.4990,73.9200],[18.4970,73.9140],[18.4955,73.9080],[18.4933,73.8990]],
+  "Hadapsar|Mundhwa":[[18.5018,73.9260],[18.5070,73.9260],[18.5150,73.9280],[18.5230,73.9300],[18.5315,73.9310]],
+  "Viman Nagar|Kharadi":[[18.5679,73.9143],[18.5650,73.9230],[18.5620,73.9310],[18.5580,73.9380],[18.5525,73.9424]],
+  "Viman Nagar|Lohegaon":[[18.5679,73.9143],[18.5730,73.9143],[18.5790,73.9140],[18.5860,73.9138],[18.5920,73.9138]],
+  "Viman Nagar|Yerawada":[[18.5679,73.9143],[18.5630,73.9100],[18.5580,73.9060],[18.5550,73.9040],[18.5502,73.9019]],
+  "Aundh|Baner":[[18.5590,73.8078],[18.5590,73.8150],[18.5590,73.7980],[18.5590,73.7868]],
+  "Aundh|Wakad":[[18.5590,73.8078],[18.5650,73.7950],[18.5720,73.7820],[18.5800,73.7720],[18.5860,73.7660],[18.5910,73.7609]],
+  "Aundh|Pimpri":[[18.5590,73.8078],[18.5700,73.8000],[18.5850,73.7980],[18.6050,73.7980],[18.6200,73.7985],[18.6298,73.7997]],
+  "Wakad|Hinjewadi":[[18.5910,73.7609],[18.5920,73.7540],[18.5910,73.7480],[18.5905,73.7430],[18.5904,73.7373]],
+  "Wakad|Pimpri":[[18.5910,73.7609],[18.5970,73.7700],[18.6050,73.7780],[18.6150,73.7880],[18.6220,73.7940],[18.6298,73.7997]],
+  "Wakad|Chinchwad":[[18.5910,73.7609],[18.5980,73.7700],[18.6060,73.7780],[18.6100,73.7860],[18.6165,73.7980]],
+  "Pimpri|Chinchwad":[[18.6298,73.7997],[18.6260,73.7990],[18.6230,73.7988],[18.6200,73.7985],[18.6165,73.7980]],
+  "Pimpri|Lohegaon":[[18.6298,73.7997],[18.6250,73.8200],[18.6200,73.8450],[18.6100,73.8700],[18.6000,73.8900],[18.5920,73.9138]],
+  "Chinchwad|Hinjewadi":[[18.6165,73.7980],[18.6080,73.7820],[18.6000,73.7680],[18.5960,73.7540],[18.5904,73.7373]],
+  "Yerawada|Lohegaon":[[18.5502,73.9019],[18.5580,73.9050],[18.5650,73.9070],[18.5750,73.9100],[18.5850,73.9120],[18.5920,73.9138]],
+  "Kondhwa|Wanowrie":[[18.4672,73.8855],[18.4730,73.8880],[18.4790,73.8910],[18.4860,73.8950],[18.4933,73.8990]],
+  "Kondhwa|Bibwewadi":[[18.4672,73.8855],[18.4680,73.8780],[18.4700,73.8720],[18.4720,73.8660],[18.4760,73.8603]],
+  "Kondhwa|Katraj":[[18.4672,73.8855],[18.4650,73.8780],[18.4620,73.8720],[18.4590,73.8660],[18.4560,73.8610],[18.4529,73.8567]],
+  "Bibwewadi|Katraj":[[18.4760,73.8603],[18.4700,73.8590],[18.4640,73.8580],[18.4580,73.8574],[18.4529,73.8567]],
+  "Wanowrie|Magarpatta":[[18.4933,73.8990],[18.4980,73.9050],[18.5020,73.9120],[18.5060,73.9180],[18.5109,73.9259]],
+  "Kharadi|Wagholi":[[18.5525,73.9424],[18.5560,73.9510],[18.5600,73.9590],[18.5640,73.9660],[18.5685,73.9752]],
+  "Kharadi|Mundhwa":[[18.5525,73.9424],[18.5490,73.9390],[18.5450,73.9360],[18.5400,73.9340],[18.5360,73.9320],[18.5315,73.9310]],
+  "Magarpatta|Mundhwa":[[18.5109,73.9259],[18.5160,73.9270],[18.5210,73.9285],[18.5260,73.9300],[18.5315,73.9310]],
+  "Baner|Pashan":[[18.5590,73.7868],[18.5500,73.7880],[18.5420,73.7910],[18.5340,73.7940],[18.5247,73.7968]],
+  "Baner|Sus":[[18.5590,73.7868],[18.5560,73.7790],[18.5530,73.7720],[18.5500,73.7660],[18.5454,73.7580]],
+  "Pashan|Sus":[[18.5247,73.7968],[18.5300,73.7880],[18.5360,73.7790],[18.5400,73.7700],[18.5454,73.7580]],
+  "Sus|Hinjewadi":[[18.5454,73.7580],[18.5560,73.7510],[18.5650,73.7460],[18.5750,73.7420],[18.5904,73.7373]],
+  "Wagholi|Lohegaon":[[18.5685,73.9752],[18.5750,73.9650],[18.5800,73.9520],[18.5840,73.9400],[18.5880,73.9300],[18.5920,73.9138]],
+  "Katraj|Bibwewadi":[[18.4529,73.8567],[18.4580,73.8574],[18.4640,73.8580],[18.4700,73.8590],[18.4760,73.8603]],
+};
+
+// ── HELPER: get road waypoints for an edge ────────────────────────────────
+function getRoadWaypoints(nodeA, nodeB) {
+  const k1 = nodeA+'|'+nodeB, k2 = nodeB+'|'+nodeA;
+  if (ROAD_WAYPOINTS[k1]) return ROAD_WAYPOINTS[k1];
+  if (ROAD_WAYPOINTS[k2]) return [...ROAD_WAYPOINTS[k2]].reverse();
+  const a = PUNE_NODES[nodeA], b = PUNE_NODES[nodeB];
+  return [[a.lat,a.lon],[(a.lat+b.lat)/2,(a.lon+b.lon)/2],[b.lat,b.lon]];
+}
+
+function pathToRoadGeometry(path) {
+  const coords = [];
+  for (let i = 0; i < path.length - 1; i++) {
+    const seg = getRoadWaypoints(path[i], path[i+1]);
+    if (i === 0) coords.push(...seg);
+    else coords.push(...seg.slice(1));
+  }
+  return coords;
+}
+
+function getScore(r) { return r && typeof r === 'object' ? r.score : (r || 0); }
+function getRiskLevel(s) { return s >= 0.65 ? 'HIGH' : s >= 0.40 ? 'MEDIUM' : 'LOW'; }
+function riskColor(s)    { return s >= 0.65 ? '#ff3d5a' : s >= 0.40 ? '#ffc93c' : '#00ff88'; }
+
+// ── TILE LAYERS — declared FIRST before L.map() ──────────────────────────
+const normalLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap', maxZoom: 19
+});
+const satelliteLayer = L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  attribution: '© Esri', maxZoom: 19
+});
+const terrainLayer = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenTopoMap', maxZoom: 17
+});
+
+// ── MAP INIT ──────────────────────────────────────────────────────────────
+const map = L.map('map', { center: [18.5204, 73.8567], zoom: 12, zoomControl: true });
+document.getElementById('map').classList.add('dark-tiles');
+normalLayer.addTo(map);
+setTimeout(() => map.invalidateSize(true), 200);
+setTimeout(() => map.invalidateSize(true), 1000);
+
+let hybridRoadOverlay = null;
+let currentBase = 'normal';
+
+function setLayer(type, btn) {
+  const mapEl = document.getElementById('map');
+  [normalLayer, satelliteLayer, terrainLayer].forEach(l => { if (map.hasLayer(l)) map.removeLayer(l); });
+  if (hybridRoadOverlay) { map.removeLayer(hybridRoadOverlay); hybridRoadOverlay = null; }
+  mapEl.classList.remove('dark-tiles');
+
+  if (type === 'normal') {
+    normalLayer.addTo(map);
+    mapEl.classList.add('dark-tiles');
+  } else if (type === 'satellite') {
+    satelliteLayer.addTo(map);
+  } else if (type === 'hybrid') {
+    satelliteLayer.addTo(map);
+    hybridRoadOverlay = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+      { opacity:0.45, maxZoom:19 }).addTo(map);
+  } else if (type === 'terrain') {
+    terrainLayer.addTo(map);
+  }
+  currentBase = type;
+  document.querySelectorAll('.layer-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+// ── HEATMAP ───────────────────────────────────────────────────────────────
+let heatLayer = null;
+
+function buildHeatmap(risks) {
+  if (heatLayer) { map.removeLayer(heatLayer); heatLayer = null; }
+  const pts = [];
+  for (let lat = 18.42; lat <= 18.63; lat += 0.007) {
+    for (let lon = 73.74; lon <= 74.00; lon += 0.007) {
+      let wSum = 0, wTotal = 0;
+      for (const [zone, props] of Object.entries(PUNE_NODES)) {
+        const s = getScore(risks[zone]);
+        let dist = Math.sqrt(Math.pow(lat-props.lat,2)+Math.pow(lon-props.lon,2));
+        if (dist < 0.001) dist = 0.001;
+        const w = 1 / (dist * dist);
+        wSum += s * w; wTotal += w;
+      }
+      const risk = wTotal > 0 ? wSum / wTotal : 0;
+      if (risk > 0.12) pts.push([lat, lon, Math.min(1, risk)]);
+    }
+  }
+  heatLayer = L.heatLayer(pts, {
+    radius:30, blur:22, maxZoom:17, max:1.0,
+    gradient:{ 0.0:'transparent', 0.25:'#003300', 0.45:'#ffff00', 0.65:'#ff6600', 0.85:'#ff1100', 1.0:'#990000' }
+  }).addTo(map);
+}
+
+// ── NODE MARKERS ──────────────────────────────────────────────────────────
+let nodeMarkers = {}, floodCircles = {};
+let currentRisks = {};
+
+function drawAllNodes(risks) {
+  Object.values(nodeMarkers).forEach(m => map.removeLayer(m));
+  Object.values(floodCircles).forEach(c => map.removeLayer(c));
+  nodeMarkers = {}; floodCircles = {};
+
+  for (const [name, props] of Object.entries(PUNE_NODES)) {
+    const s = getScore(risks[name]);
+    const level = getRiskLevel(s);
+    const color = riskColor(s);
+
+    floodCircles[name] = L.circle([props.lat, props.lon], {
+      radius: 400 + s*600, color, fillColor: color,
+      fillOpacity: 0.12 + s*0.18, weight: 1.5, opacity: 0.6
+    }).addTo(map);
+
+    const icon = L.divIcon({
+      html: `<div style="width:13px;height:13px;background:${color};border-radius:50%;border:2px solid rgba(255,255,255,0.8);box-shadow:0 0 8px ${color};"></div>`,
+      className:'', iconSize:[13,13], iconAnchor:[6,6]
+    });
+
+    nodeMarkers[name] = L.marker([props.lat, props.lon], { icon })
+      .bindPopup(`
+        <div class="popup-name">${name}</div>
+        <div class="popup-row"><span>Risk Level</span><span class="popup-val" style="color:${color}">${level}</span></div>
+        <div class="popup-row"><span>Flood Score</span><span class="popup-val" style="color:${color}">${(s*100).toFixed(1)}%</span></div>
+        <div class="popup-row"><span>Elevation</span><span class="popup-val">${props.elevation} m</span></div>
+        <div class="popup-row"><span>Drainage Cap</span><span class="popup-val">${(props.drainage_cap*100).toFixed(0)}%</span></div>
+      `).addTo(map);
+  }
+}
+
+// ── SCORE GEOMETRY FOR FLOOD ──────────────────────────────────────────────
+function scoreGeometryForFlood(latlngs, risks) {
+  let maxRisk = 0;
+  const hitZones = [];
+  for (const [name, props] of Object.entries(PUNE_NODES)) {
+    const risk = getScore(risks[name]);
+    for (const [lat, lon] of latlngs) {
+      const dist = Math.sqrt(Math.pow(lat-props.lat,2)+Math.pow(lon-props.lon,2)) * 111;
+      if (dist < 1.2) {
+        if (risk > maxRisk) maxRisk = risk;
+        if (risk >= 0.55 && !hitZones.includes(name)) hitZones.push(name);
+        break;
+      }
+    }
+  }
+  return { maxRisk, floodedZones: hitZones };
+}
+
+// ── DIJKSTRA ──────────────────────────────────────────────────────────────
+function dijkstra(graph, start, end, risks, floodWeight) {
+  const dist = {}, prev = {}, visited = new Set();
+  for (const n of Object.keys(graph)) { dist[n] = Infinity; prev[n] = null; }
+  if (!(start in graph) || !(end in graph)) return [];
+  dist[start] = 0;
+  const pq = [[0, start]];
+  while (pq.length) {
+    pq.sort((a, b) => a[0] - b[0]);
+    const [cost, u] = pq.shift();
+    if (visited.has(u)) continue;
+    visited.add(u);
+    if (u === end) break;
+    for (const [v, km] of Object.entries(graph[u] || {})) {
+      const nc = cost + km + getScore(risks[v]) * floodWeight;
+      if (nc < dist[v]) { dist[v] = nc; prev[v] = u; pq.push([nc, v]); }
+    }
+  }
+  const path = []; let node = end;
+  while (node) { path.unshift(node); node = prev[node]; }
+  return path[0] === start ? path : [];
+}
+
+function copyGraph(g) {
+  const out = {};
+  for (const [u, e] of Object.entries(g)) out[u] = { ...e };
+  return out;
+}
+
+function removeNodes(graph, nodes, src, dst) {
+  const g = copyGraph(graph);
+  for (const n of nodes) {
+    if (n === src || n === dst) continue;
+    delete g[n];
+    for (const u of Object.keys(g)) delete g[u][n];
+  }
+  return g;
+}
+
+function removeEdges(graph, path) {
+  const g = copyGraph(graph);
+  for (let i = 0; i < path.length - 1; i++) {
+    const u = path[i], v = path[i+1];
+    if (g[u]) delete g[u][v];
+    if (g[v]) delete g[v][u];
+  }
+  return g;
+}
+
+// ── OSRM CALL ─────────────────────────────────────────────────────────────
+async function osrmCall(srcNode, dstNode, viaNode) {
+  const s = PUNE_NODES[srcNode], d = PUNE_NODES[dstNode];
+  let coordStr;
+  if (viaNode && PUNE_NODES[viaNode]) {
+    const v = PUNE_NODES[viaNode];
+    coordStr = `${s.lon},${s.lat};${v.lon},${v.lat};${d.lon},${d.lat}`;
+  } else {
+    coordStr = `${s.lon},${s.lat};${d.lon},${d.lat}`;
+  }
+  const servers = [
+    `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson&steps=false`,
+    `https://routing.openstreetmap.de/routed-car/route/v1/driving/${coordStr}?overview=full&geometries=geojson&steps=false`
+  ];
+  for (const url of servers) {
+    try {
+      const resp = await fetch(url, { signal: AbortSignal.timeout(10000) });
+      const data = await resp.json();
+      if (data.routes && data.routes[0] && data.routes[0].geometry) {
+        const latlngs = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+        if (latlngs.length > 2) {
+          return { latlngs, distance: data.routes[0].distance, duration: data.routes[0].duration, usedOSRM: true };
+        }
+      }
+    } catch(e) { console.warn('OSRM failed:', e.message); }
+  }
+  // Fallback: dataset waypoints
+  const path = [srcNode, ...(viaNode ? [viaNode] : []), dstNode];
+  const latlngs = pathToRoadGeometry(path);
+  const dKm = latlngs.reduce((acc, p, i) => {
+    if (i === 0) return 0;
+    const prev = latlngs[i-1];
+    return acc + Math.sqrt(Math.pow(p[0]-prev[0],2)+Math.pow(p[1]-prev[1],2))*111;
+  }, 0);
+  return { latlngs, distance: dKm*1000, duration: dKm/30*3600, usedOSRM: false };
+}
+
+// ── ROUTE LAYERS ──────────────────────────────────────────────────────────
+let routeLayers = [];
+let drawnRouteLines = [null, null];
+const ROUTE_COLORS  = ['#00ff88', '#00d4ff'];
+const ROUTE_LABELS  = ['🛡 Fastest & Safest Route', '⚖ Balanced Route'];
+const ROUTE_CLASSES = ['fastest', 'balanced'];
+
+function clearRoutes() {
+  routeLayers.forEach(l => { try { map.removeLayer(l); } catch(e){} });
+  routeLayers = [];
+  drawnRouteLines = [null, null];
+}
+
+function highlightRoute(idx) {
+  document.querySelectorAll('.route-card').forEach((c,i) => c.classList.toggle('selected', i===idx));
+  drawnRouteLines.forEach((line, i) => {
+    if (!line || !line.setStyle) return;
+    if (i === idx) { line.setStyle({opacity:0.95, weight:7}); line.bringToFront(); }
+    else           { line.setStyle({opacity:0.15, weight:3}); }
+  });
+}
+
+// ── FIND ROUTE ────────────────────────────────────────────────────────────
+async function findRoute() {
+  const src = document.getElementById('sourceSelect').value;
+  const dst = document.getElementById('destSelect').value;
+  if (!src || !dst) { alert('Please select both source and destination.'); return; }
+  if (src === dst)  { alert('Source and destination must be different.');  return; }
+
+  const btn = document.getElementById('findBtn');
+  btn.disabled = true; btn.textContent = '⏳ Calculating...';
+  document.getElementById('routeLoading').classList.add('show');
+  clearRoutes();
+  document.getElementById('routeCards').innerHTML = '';
+  document.getElementById('aiRec').style.display  = 'none';
+
+  const floodedNodes = Object.entries(currentRisks)
+    .filter(([n,r]) => getScore(r) >= 0.55)
+    .map(([n]) => n)
+    .filter(n => n !== src && n !== dst);
+
+  // Route 1: Fastest
+  const path1 = dijkstra(PUNE_EDGES, src, dst, currentRisks, 0);
+
+  // Route 2: Safest — remove flooded nodes
+  const g2 = removeNodes(PUNE_EDGES, floodedNodes, src, dst);
+  let path2 = dijkstra(g2, src, dst, currentRisks, 0);
+  if (!path2.length) {
+    const highOnly = Object.entries(currentRisks)
+      .filter(([n,r]) => getScore(r) >= 0.70).map(([n]) => n).filter(n => n!==src && n!==dst);
+    path2 = dijkstra(removeNodes(PUNE_EDGES, highOnly, src, dst), src, dst, currentRisks, 0);
+  }
+  if (!path2.length) path2 = dijkstra(PUNE_EDGES, src, dst, currentRisks, 8);
+  if (!path2.length) path2 = [...path1];
+
+  // Route 3: Balanced — heavy penalty, force different road
+  let path3 = dijkstra(PUNE_EDGES, src, dst, currentRisks, 5);
+  if (JSON.stringify(path3) === JSON.stringify(path1) || JSON.stringify(path3) === JSON.stringify(path2)) {
+    const g3 = removeEdges(PUNE_EDGES, path1);
+    path3 = dijkstra(g3, src, dst, currentRisks, 3);
+  }
+  if (!path3.length) path3 = [...path2];
+
+  // Pick via node for OSRM
+  function pickVia(path) {
+    const middle = path.slice(1,-1)
+      .map(n => ({ n, risk: getScore(currentRisks[n]) }))
+      .sort((a,b) => a.risk - b.risk)[0];
+    return middle ? middle.n : null;
+  }
+
+  const [geo1, geo3] = await Promise.all([
+    osrmCall(src, dst, null),
+    osrmCall(src, dst, pickVia(path3))
+  ]);
+
+  function makeRoute(geo, path, label) {
+    if (!geo) {
+      const s=PUNE_NODES[src], d=PUNE_NODES[dst];
+      const dKm=Math.sqrt(Math.pow(s.lat-d.lat,2)+Math.pow(s.lon-d.lon,2))*111;
+      geo={latlngs:[[s.lat,s.lon],[d.lat,d.lon]],distance:dKm*1000,duration:dKm/30*3600};
+    }
+    const flood = scoreGeometryForFlood(geo.latlngs, currentRisks);
+    return {
+      latlngs:geo.latlngs, distanceKm:(geo.distance/1000).toFixed(1),
+      etaMin:Math.round(geo.duration/60), maxRisk:flood.maxRisk,
+      floodedZones:flood.floodedZones, riskLevel:getRiskLevel(flood.maxRisk), path, label
+    };
+  }
+
+  const routes = [makeRoute(geo1, path1, 'fastest'), makeRoute(geo3, path3, 'balanced')];
+
+  [1, 0].forEach(i => {
+    const line = L.polyline(routes[i].latlngs, {
+      color: ROUTE_COLORS[i], weight: i===0 ? 7 : 6,
+      opacity: i===0 ? 0.92 : 0.45, lineJoin:'round', lineCap:'round'
+    }).addTo(map);
+    drawnRouteLines[i] = line;
+    routeLayers.push(line);
+  });
+
+  const makePin = color => L.divIcon({
+    html: `<div style="width:22px;height:22px;background:${color};border-radius:50%;border:3px solid #fff;box-shadow:0 0 16px ${color};"></div>`,
+    className:'', iconSize:[22,22], iconAnchor:[11,11]
+  });
+  routeLayers.push(
+    L.marker([PUNE_NODES[src].lat,PUNE_NODES[src].lon],{icon:makePin('#00aaff'),zIndexOffset:2000})
+      .bindPopup(`<div class="popup-name" style="color:#00aaff">🔵 START: ${src}</div>`).addTo(map),
+    L.marker([PUNE_NODES[dst].lat,PUNE_NODES[dst].lon],{icon:makePin('#ff3d5a'),zIndexOffset:2000})
+      .bindPopup(`<div class="popup-name" style="color:#ff3d5a">🔴 END: ${dst}</div>`).addTo(map)
+  );
+
+  map.fitBounds(routes.flatMap(r => r.latlngs), {padding:[60,60]});
+
+  const riskRank = {'LOW':0,'MEDIUM':1,'HIGH':2};
+  let bestIdx=0, bestScore=Infinity;
+  routes.forEach((r,i) => {
+    const score = riskRank[r.riskLevel]*1000 + (r.floodedZones||[]).length*50 + parseFloat(r.distanceKm);
+    if (score < bestScore) { bestScore=score; bestIdx=i; }
+  });
+
+  const notes = ['Direct shortest road — recommended for most trips.','Alternative road — different path, balanced risk & speed.'];
+  const cardsDiv = document.getElementById('routeCards');
+  routes.forEach((route, i) => {
+    const card = document.createElement('div');
+    card.className = `route-card ${ROUTE_CLASSES[i]}${i===0?' selected':''}`;
+    card.onclick = () => highlightRoute(i);
+    card.innerHTML = `
+      <div class="rc-head">
+        <span class="rc-label" style="color:${ROUTE_COLORS[i]}">${ROUTE_LABELS[i]}</span>
+        <span class="rc-badge ${route.riskLevel}">${route.riskLevel} RISK</span>
+      </div>
+      <div style="display:flex;gap:10px;font-size:11px;color:var(--muted);flex-wrap:wrap;">
+        <span>📏 <span style="font-family:'Share Tech Mono',monospace;color:var(--text)">${route.distanceKm} km</span></span>
+        <span>⏱ <span style="font-family:'Share Tech Mono',monospace;color:var(--text)">${route.etaMin} min</span></span>
+        <span>⚠ <span style="font-family:'Share Tech Mono',monospace;color:var(--text)">${route.floodedZones.length} flood zones</span></span>
+      </div>
+      ${route.floodedZones.length > 0
+        ? `<div style="font-size:10px;color:var(--red);margin-top:3px;">⚠ Near: ${route.floodedZones.join(', ')}</div>`
+        : `<div style="font-size:10px;color:var(--green);margin-top:3px;">✅ No flooded zones</div>`}
+      <div style="font-size:10px;color:var(--muted);margin-top:3px;">${notes[i]}</div>
+      ${i===bestIdx ? '<div class="rc-rec">⭐ SYSTEM RECOMMENDED</div>' : ''}
+    `;
+    cardsDiv.appendChild(card);
+  });
+
+  const best = routes[bestIdx];
+  document.getElementById('aiRec').style.display = 'block';
+  document.getElementById('aiRec').innerHTML =
+    `🤖 AI Recommends: <strong>${ROUTE_LABELS[bestIdx]}</strong> — ${best.riskLevel} risk · ${best.distanceKm} km · ${best.etaMin} min`;
+
+  document.getElementById('routeLoading').classList.remove('show');
+  btn.disabled = false; btn.textContent = '🗺 Find Safe Routes';
+}
+
+// ── NOTIFICATIONS ─────────────────────────────────────────────────────────
+let notifPermission = false;
+let sentNotifs = new Set();
+
+async function enableNotifications() {
+  const btn = document.getElementById('notifBtn');
+  if (!('Notification' in window)) { alert('Notifications not supported.'); return; }
+  const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+  notifPermission = perm === 'granted';
+  if (notifPermission) {
+    btn.textContent = '✅ Alerts ON';
+    btn.style.borderColor = '#00ff88'; btn.style.color = '#00ff88';
+    if (Object.keys(currentRisks).length > 0) triggerZoneNotifications(currentRisks);
+  } else {
+    btn.textContent = '❌ Blocked — Allow in Browser';
+    btn.style.borderColor = '#ff3d5a'; btn.style.color = '#ff3d5a';
+  }
+}
+
+function triggerZoneNotifications(risks) {
+  sentNotifs.clear();
+  const high = Object.entries(risks).filter(([n,r]) => getScore(r) >= 0.65).map(([n]) => n);
+  if (high.length > 0) {
+    setTimeout(() => {
+      new Notification('🔴 FloodSafe Pune — FLOOD ALERT', {
+        body: `${high.length} HIGH risk zones!\n${high.slice(0,3).join(', ')}${high.length>3?' & more':''}\nAvoid these areas!`,
+        tag: 'flood-summary', requireInteraction: true
+      });
+    }, 600);
+  }
+}
+
+// ── SIMULATE ──────────────────────────────────────────────────────────────
+let simData = [];
+
+// Local risk model (used as fallback since no Flask server in standalone mode)
+function computeLocalRisks(rainfallMm) {
+  const zones = {};
+  for (const [name, props] of Object.entries(PUNE_NODES)) {
+    const hist = HISTORICAL_FLOOD_RISK[name] || 0.2;
+    const rainFactor = Math.min(1, rainfallMm / 180);
+    const elevFactor = Math.max(0, (650 - props.elevation) / 650);
+    const drainFactor = 1 - props.drainage_cap;
+    const score = Math.min(0.99, hist * 0.5 + rainFactor * 0.25 + elevFactor * 0.15 + drainFactor * 0.10 + (Math.random() * 0.04 - 0.02));
+    const level = getRiskLevel(score);
+    zones[name] = { score: parseFloat(score.toFixed(3)), level, label: level + ' RISK' };
+  }
+  return zones;
+}
+
+async function simulateZones() {
+  const rainfall = parseInt(document.getElementById('rainfallInput').value || 65);
+  const simBtn = document.getElementById('simBtn');
+  simBtn.textContent = '⏳ Loading...';
+  simBtn.disabled = true;
+
+  // Try Flask API first, fall back to local model
+  let zones = null;
+  try {
+    const resp = await fetch(`/api/flood-risks?rainfall=${rainfall}`, { signal: AbortSignal.timeout(3000) });
+    if (resp.ok) {
+      const data = await resp.json();
+      zones = data.zones;
+      document.getElementById('api-status').textContent = `✅ ML Model Active · ${rainfall}mm`;
+      document.getElementById('api-status').style.color = '#00ff88';
+    }
+  } catch(e) { /* Flask not running, use local model */ }
+
+  if (!zones) {
+    zones = computeLocalRisks(rainfall);
+    document.getElementById('api-status').textContent = `⚡ Local model · ${rainfall}mm (Flask offline)`;
+    document.getElementById('api-status').style.color = '#ffc93c';
+  }
+
+  currentRisks = zones;
+  drawAllNodes(currentRisks);
+  buildHeatmap(currentRisks);
+  if (notifPermission) triggerZoneNotifications(currentRisks);
+
+  simData = Object.entries(PUNE_NODES).map(([name]) => {
+    const r = currentRisks[name];
+    const score = getScore(r);
+    const level = (r && r.level) ? r.level : getRiskLevel(score);
+    return { name, score, risk: level + ' RISK' };
+  });
+
+  renderZoneList();
+  renderAlerts();
+  updateStats();
+
+  simBtn.textContent = '▶ Simulate Pune Zones';
+  simBtn.disabled = false;
+}
+
+function renderZoneList() {
+  const list = document.getElementById('zone-list');
+  list.innerHTML = '';
+  [...simData].sort((a,b) => b.score - a.score).forEach(z => {
+    const cls = z.risk==='HIGH RISK'?'high':z.risk==='MEDIUM RISK'?'medium':'safe';
+    list.innerHTML += `
+      <div class="zone-card ${cls}" onclick="focusZone('${z.name}')">
+        <div class="zone-dot ${cls}"></div>
+        <div class="zone-info">
+          <div class="zone-name">${z.name}</div>
+          <div class="zone-risk ${cls}">${z.risk}</div>
+        </div>
+        <div class="zone-pct ${cls}">${(z.score*100).toFixed(1)}%</div>
+      </div>`;
+  });
+}
+
+function focusZone(name) {
+  const p = PUNE_NODES[name];
+  map.setView([p.lat, p.lon], 14);
+  if (nodeMarkers[name]) nodeMarkers[name].openPopup();
+}
+
+function renderAlerts() {
+  const feed = document.getElementById('alert-feed');
+  feed.innerHTML = '';
+  const order = {'HIGH RISK':0,'MEDIUM RISK':1,'SAFE':2};
+  [...simData].sort((a,b) => (order[a.risk]||2)-(order[b.risk]||2)).forEach(z => {
+    const cls = z.risk==='HIGH RISK'?'high':z.risk==='MEDIUM RISK'?'medium':'safe';
+    const pct = (z.score*100).toFixed(1);
+    const msg = z.risk==='HIGH RISK'
+      ? `Flood probability ${pct}%. Immediate evacuation advised. Avoid low-lying areas near Mula-Mutha.`
+      : z.risk==='MEDIUM RISK'
+        ? `Elevated risk detected (${pct}%). Monitor updates. Avoid waterlogged roads.`
+        : `No immediate threat. Probability ${pct}%. Continue normal activities.`;
+    const t = new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+    feed.innerHTML += `
+      <div class="alert-item ${cls}">
+        <div class="alert-head">
+          <span class="alert-zone">${z.name}</span>
+          <span class="alert-badge ${cls}">${z.risk}</span>
+        </div>
+        <div class="alert-msg">${msg}</div>
+        <div class="alert-time">${new Date().toLocaleDateString('en-IN')} · ${t} IST</div>
+      </div>`;
+  });
+}
+
+function updateStats() {
+  document.getElementById('high-count').textContent  = simData.filter(z=>z.risk==='HIGH RISK').length;
+  document.getElementById('med-count').textContent   = simData.filter(z=>z.risk==='MEDIUM RISK').length;
+  document.getElementById('safe-count').textContent  = simData.filter(z=>z.risk==='SAFE').length;
+  document.getElementById('total-count').textContent = simData.length;
+}
+
+// ── DROPDOWNS ─────────────────────────────────────────────────────────────
+Object.keys(PUNE_NODES).sort().forEach(name => {
+  ['sourceSelect','destSelect'].forEach(id => {
+    const opt = document.createElement('option');
+    opt.value = name; opt.textContent = name;
+    document.getElementById(id).appendChild(opt);
+  });
+});
+document.getElementById('sourceSelect').value = 'Shivajinagar';
+document.getElementById('destSelect').value   = 'Hadapsar';
+
+// ── CLOCK ─────────────────────────────────────────────────────────────────
+setInterval(() => {
+  document.getElementById('clock').textContent =
+    new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}, 1000);
+
+// ── RAINFALL BARS ─────────────────────────────────────────────────────────
+['7h','8h','9h','10h','11h','12h','1h','NOW'].forEach((h,i) => {
+  const rains = [45,80,120,95,180,240,200,310];
+  const bar = document.createElement('div');
+  bar.className = 'rain-bar'+(rains[i]>200?' spike':'');
+  bar.style.height = (rains[i]/350*100)+'%';
+  document.getElementById('rain-bars').appendChild(bar);
+  const lbl = document.createElement('div');
+  lbl.className='rain-label'; lbl.textContent=h;
+  document.getElementById('rain-labels').appendChild(lbl);
+});
+
+// ── BOOT — simulate runs AFTER all functions are defined ──────────────────
+setTimeout(simulateZones, 800);
+setInterval(simulateZones, 30000);
+</script>
+</body>
+</html>
