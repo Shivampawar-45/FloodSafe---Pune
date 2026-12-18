@@ -166,11 +166,14 @@ This project was collaboratively developed by a team of three members.
 
 3. **Shivam Shelake**
    - B.Tech – Information Technology
+   - GitHub: [@shivam-engnr](https://github.com/shivam-engnr)
 
 **Project Domain:** Artificial Intelligence & Machine Learning
 
 **Project Title:** AI-Based Flood Detection & Safe Route Prediction in Cities
 
 ---
+
+⭐ If you find this project interesting, consider giving this repository a star!
 
 ⭐ If you find this project interesting, consider giving this repository a star!
