@@ -151,15 +151,23 @@ Open the local URL displayed in your terminal to access the application.
 - Improved dynamic route recommendations.
 - Mobile-friendly Progressive Web Application (PWA).
 
-## 👨‍💻 Developer
+## 👨‍💻 Developer Team
 
-**Shivam Pawar**
+This project was collaboratively developed by the following three team members:
 
-B.Tech – Information Technology
+### Team Members
 
-Project Domain: Artificial Intelligence & Machine Learning
+1. **Shivam Pawar**
+   - B.Tech – Information Technology
+   - GitHub: [@Shivampawar-45](https://github.com/Shivampawar-45)
 
-GitHub: [@Shivampawar-45](https://github.com/Shivampawar-45)
+2. **Sahil Deshmukh**
+
+3. **Shivam Shelake**
+
+**Project Domain:** Artificial Intelligence & Machine Learning
+
+**Project Title:** AI-Based Flood Detection & Safe Route Prediction in Cities
 
 ---
 
