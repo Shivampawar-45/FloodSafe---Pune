@@ -153,7 +153,7 @@ Open the local URL displayed in your terminal to access the application.
 
 ## 👨‍💻 Developer Team
 
-This project was collaboratively developed by the following three team members:
+This project was collaboratively developed by a team of three members.
 
 ### Team Members
 
@@ -162,8 +162,10 @@ This project was collaboratively developed by the following three team members:
    - GitHub: [@Shivampawar-45](https://github.com/Shivampawar-45)
 
 2. **Sahil Deshmukh**
+   - B.Tech – Information Technology
 
 3. **Shivam Shelake**
+   - B.Tech – Information Technology
 
 **Project Domain:** Artificial Intelligence & Machine Learning
 
